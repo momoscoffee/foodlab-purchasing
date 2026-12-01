@@ -94,6 +94,8 @@ input:focus-visible,select:focus-visible,textarea:focus-visible,button:focus-vis
 .btn:disabled{opacity:.5;cursor:default}
 .actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .tbl-wrap{overflow-x:auto;border:1px solid var(--line);border-radius:8px}
+.tbl-wrap .cat-sel{min-width:0;width:auto;padding:3px 6px;font-size:12px;border-color:transparent;background:transparent;color:var(--ink)}
+.tbl-wrap .cat-sel:hover,.tbl-wrap .cat-sel:focus{border-color:var(--line);background:var(--paper)}
 .tbl-wrap select{width:auto;min-width:96px}
 td.up{color:var(--bad)}td.down{color:var(--ok)}
 .tx.up{color:var(--bad)}.tx.down{color:var(--ok)}
@@ -407,10 +409,11 @@ tr:last-child td{border-bottom:0}
   <!-- ============ 내역 ============ -->
   <section id="view-list" hidden>
     <div class="panel">
-      <div class="frow" style="max-width:640px">
+      <div class="frow" style="max-width:860px">
         <label class="f">월<input type="month" id="l-month"></label>
         <label class="f">식당<select id="l-site"></select></label>
         <label class="f">구분<select id="l-source"><option value="">전체</option><option value="ourhome">거래명세서</option><option value="card">법인카드</option></select></label>
+        <label class="f">카테고리<select id="l-cat"><option value="">전체</option></select></label>
         <label class="f">검색<input id="l-q" placeholder="구매처·품목"></label>
       </div>
       <div class="mini-stats num" id="l-stats"></div>
@@ -1082,11 +1085,11 @@ let LSORT={key:"date",dir:1};
 const SORT_COLS=[["date","일자"],["site","식당"],["source","구분"],["vendor","구매처"],["item","품목"],["category","카테고리"],["free","면세","r"],["taxed","과세","r"],["amount","합계","r"]];
 function sortHead(){return SORT_COLS.map(([k,l,c])=>`<th class="${c||""}"><button type="button" class="sorth${LSORT.key===k?" on":""}" data-sort="${k}" aria-sort="${LSORT.key===k?(LSORT.dir>0?"ascending":"descending"):"none"}">${l}<span class="arw">${LSORT.key===k?(LSORT.dir>0?"▲":"▼"):"↕"}</span></button></th>`).join("")}
 function filtered(){
-  const site=$("l-site").value,src=$("l-source").value,q=$("l-q").value.trim();
+  const site=$("l-site").value,src=$("l-source").value,q=$("l-q").value.trim(),cat=$("l-cat").value;
   const {key,dir}=LSORT;
   const val=e=>key==="site"?siteOf(e.site).short:key==="source"?(e.source==="card"?"법인카드":"거래명세서"):key==="free"?tfOf(e):key==="taxed"?txOf(e):key==="amount"?e.amount:String(e[key]||"");
   const byDate=(a,b)=>a.date<b.date?-1:a.date>b.date?1:0;
-  return S.entries.filter(e=>(!site||e.site===site)&&(!src||e.source===src)&&(!q||(e.vendor+" "+e.item).includes(q))).sort((a,b)=>{
+  return S.entries.filter(e=>(!site||e.site===site)&&(!src||e.source===src)&&(!q||(e.vendor+" "+e.item).includes(q))&&(!cat||(cat==="__none"?!e.category:(e.category||"")===cat))).sort((a,b)=>{
     if(key!=="date"){const x=val(a),y=val(b);const c=typeof x==="number"?x-y:(x===""&&y!==""?1:y===""&&x!==""?-1:x.localeCompare(y,"ko"));if(c)return c*dir;return byDate(a,b)}
     return (byDate(a,b)*dir)||(b.amount-a.amount);
   });
@@ -1097,7 +1100,17 @@ function updateSelInfo(){
   $("l-delall").textContent=`보이는 ${rows.length}건 모두 삭제`;$("l-delall").disabled=!rows.length;
   $("l-selinfo").textContent=n?`${n}건 선택됨 · ${won(rows.filter(e=>S.sel.has(e.id)).reduce((a,e)=>a+e.amount,0))}`:"행 왼쪽 칸을 체크하면 여러 건을 한 번에 지울 수 있습니다. 한 건은 오른쪽 수정·삭제를 누르세요.";
 }
+function catOptions(){
+  /* 식당·구분·검색 조건 안에서 카테고리별 건수·금액을 보여 줌 */
+  const site=$("l-site").value,src=$("l-source").value,q=$("l-q").value.trim(),cur=$("l-cat").value;
+  const base=S.entries.filter(e=>(!site||e.site===site)&&(!src||e.source===src)&&(!q||(e.vendor+" "+e.item).includes(q)));
+  const by={};base.forEach(e=>{const c=e.category||"";(by[c]=by[c]||{n:0,t:0});by[c].n++;by[c].t+=e.amount});
+  const list=CATS.filter(c=>by[c]||c===cur).concat(Object.keys(by).filter(c=>c&&!CATS.includes(c)));
+  $("l-cat").innerHTML=`<option value="">전체 (${base.length}건)</option>`+list.map(c=>`<option value="${esc(c)}">${esc(c)} · ${(by[c]||{n:0}).n}건 · ${man((by[c]||{t:0}).t)}</option>`).join("")+(by[""]?`<option value="__none">카테고리 없음 · ${by[""].n}건</option>`:"");
+  $("l-cat").value=cur;
+}
 function renderList(){
+  catOptions();
   const rows=filtered();
   const box=(k,arr)=>{const t=arr.reduce((a,e)=>a+e.amount,0),f=arr.reduce((a,e)=>a+tfOf(e),0);return `<div class="mini"><div class="k">${k}</div><div class="v">${won(t)}</div><div class="s"><span class="tt-free">면세 ${won(f)}</span> · <span class="tt-tax">과세 ${won(t-f)}</span></div></div>`};
   const est=rows.filter(e=>!hasTax(e)).length;
@@ -1106,10 +1119,19 @@ function renderList(){
   S.sel=S.sel||new Set();const vis=new Set(rows.map(e=>e.id));[...S.sel].forEach(id=>{if(!vis.has(id))S.sel.delete(id)});
   const allOn=rows.length&&rows.every(e=>S.sel.has(e.id));
   $("l-table").innerHTML=`<thead><tr><th class="ck"><input type="checkbox" id="l-ckall" aria-label="모두 선택" ${allOn?"checked":""}></th>${sortHead()}<th>표시</th><th></th></tr></thead><tbody>`+
-  rows.map(e=>{const s=siteOf(e.site);return `<tr class="${S.sel.has(e.id)?"selrow":""}"><td class="ck"><input type="checkbox" data-ck="${e.id}" aria-label="선택" ${S.sel.has(e.id)?"checked":""}></td><td class="num">${esc(e.date.slice(5))}</td><td><span class="tag ${s.cls}">${s.short}</span></td><td>${e.source==="card"?"카드":"거래명세서"}</td><td>${esc(e.vendor)}</td><td class="itm">${esc(e.item)}</td><td>${esc(e.category)}</td><td class="r num">${won(tfOf(e))}</td><td class="r num">${won(txOf(e))}${hasTax(e)?"":`<span class="tx">추정</span>`}</td><td class="r num">${won(e.amount)}</td><td>${(e.tags||[]).map(t=>`<span class="tag">${esc((TAGS.find(x=>x.id===t)||{}).name||t)}</span>`).join("")}</td><td><button class="btn small ghost" data-edit="${e.id}" type="button">수정</button><button class="btn small ghost rowdel" data-rm="${e.id}" type="button">삭제</button></td></tr>`}).join("")+"</tbody>";
+  rows.map(e=>{const s=siteOf(e.site);return `<tr class="${S.sel.has(e.id)?"selrow":""}"><td class="ck"><input type="checkbox" data-ck="${e.id}" aria-label="선택" ${S.sel.has(e.id)?"checked":""}></td><td class="num">${esc(e.date.slice(5))}</td><td><span class="tag ${s.cls}">${s.short}</span></td><td>${e.source==="card"?"카드":"거래명세서"}</td><td>${esc(e.vendor)}</td><td class="itm">${esc(e.item)}</td><td><select class="cat-sel" data-cat="${e.id}" aria-label="카테고리 바꾸기">${(CATS.includes(e.category)?CATS:[e.category||""].concat(CATS)).map(c=>`<option${c===e.category?" selected":""}>${esc(c)}</option>`).join("")}</select></td><td class="r num">${won(tfOf(e))}</td><td class="r num">${won(txOf(e))}${hasTax(e)?"":`<span class="tx">추정</span>`}</td><td class="r num">${won(e.amount)}</td><td>${(e.tags||[]).map(t=>`<span class="tag">${esc((TAGS.find(x=>x.id===t)||{}).name||t)}</span>`).join("")}</td><td><button class="btn small ghost" data-edit="${e.id}" type="button">수정</button><button class="btn small ghost rowdel" data-rm="${e.id}" type="button">삭제</button></td></tr>`}).join("")+"</tbody>";
 }
 const _renderList=renderList;renderList=function(){_renderList();updateSelInfo()};
-$("l-table").addEventListener("change",e=>{
+$("l-table").addEventListener("change",async e=>{
+  const cid=e.target.dataset.cat;
+  if(cid){
+    const rec=S.entries.find(x=>x.id===cid),to=e.target.value;if(!rec||!S.db)return;
+    e.target.disabled=true;
+    try{await S.db.doc("entries/"+cid).update({category:to,updatedAt:new Date().toISOString()});rec.category=to;$("l-msg").textContent=`'${rec.item}' 카테고리를 ${to}(으)로 바꿨습니다.`}
+    catch(err){$("l-msg").textContent="바꾸지 못했습니다 ("+(err.code||err.message)+")";e.target.value=rec.category}
+    finally{e.target.disabled=false}
+    return;
+  }
   if(e.target.id==="l-ckall"){const rows=filtered();S.sel=e.target.checked?new Set(rows.map(r=>r.id)):new Set();renderList();return}
   const id=e.target.dataset.ck;if(!id)return;
   if(e.target.checked)S.sel.add(id);else S.sel.delete(id);
@@ -1120,7 +1142,7 @@ $("l-table").addEventListener("change",e=>{
 $("l-delsel").onclick=()=>{const ids=[...S.sel];if(!ids.length)return;
   armClick($("l-delsel"),`${ids.length}건 삭제 확인`,async()=>{try{const n=await deleteIds(ids,$("l-msg"));S.sel=new Set();$("l-msg").textContent=`${n}건을 지웠습니다.`;renderList()}catch(err){$("l-msg").textContent="지우지 못했습니다 ("+(err.code||err.message)+")"}})};
 $("l-delall").onclick=()=>{const rows=filtered();if(!rows.length)return;
-  const desc=[$("l-site").value?siteOf($("l-site").value).short:"",$("l-source").value?($("l-source").value==="card"?"법인카드":"거래명세서"):"",$("l-q").value.trim()].filter(Boolean).join("·");
+  const desc=[$("l-site").value?siteOf($("l-site").value).short:"",$("l-source").value?($("l-source").value==="card"?"법인카드":"거래명세서"):"",$("l-cat").value,$("l-q").value.trim()].filter(Boolean).join("·");
   armClick($("l-delall"),`${S.month.slice(5)}월 ${desc?desc+" ":""}${rows.length}건 삭제 확인`,async()=>{try{const n=await deleteIds(rows.map(r=>r.id),$("l-msg"));S.sel=new Set();$("l-msg").textContent=`${n}건을 지웠습니다.`;renderList()}catch(err){$("l-msg").textContent="지우지 못했습니다 ("+(err.code||err.message)+")"}})};
 $("l-table").addEventListener("click",async e=>{
   const sb=e.target.closest("[data-sort]");
@@ -1132,7 +1154,7 @@ $("l-table").addEventListener("click",async e=>{
     try{await S.db.doc("entries/"+rm).delete();$("l-msg").textContent="삭제했습니다."}catch(err){$("l-msg").textContent="삭제하지 못했습니다 ("+(err.code||err.message)+")"}
   }
 });
-["l-site","l-source","l-q"].forEach(id=>$(id).addEventListener("input",renderList));
+["l-site","l-source","l-q","l-cat"].forEach(id=>$(id).addEventListener("input",renderList));
 $("l-csv").onclick=async()=>{
   const rows=filtered();if(!rows.length){$("l-msg").textContent="저장할 내역이 없습니다.";return}
   const csv="﻿일자,식당,구분,구매처,품목,카테고리,면세,과세,합계,표시\n"+rows.map(e=>[e.date,siteOf(e.site).name,e.source==="card"?"법인카드":"거래명세서",e.vendor,e.item,e.category,tfOf(e),txOf(e),e.amount,(e.tags||[]).map(t=>(TAGS.find(x=>x.id===t)||{}).name).join("/")].map(v=>`"${String(v??"").replace(/"/g,'""')}"`).join(",")).join("\n");
