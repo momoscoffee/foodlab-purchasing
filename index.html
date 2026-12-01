@@ -34,6 +34,31 @@ body{background:var(--bg);color:var(--ink);font-family:var(--f-body);font-size:1
 h1,h2,h3{font-family:var(--f-head);text-wrap:balance;margin:0}
 .num{font-variant-numeric:tabular-nums}
 .statusrow{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.statusrow .status{flex:1;min-width:0}
+.who{font:600 12px var(--f-body);color:var(--accent);background:var(--accent-soft);padding:4px 10px;border-radius:99px;border:0;cursor:pointer}
+.pend{color:var(--warn)!important;background:var(--warn-soft)!important;border-radius:99px}
+.acct-row{grid-template-columns:repeat(3,minmax(0,1fr)) auto;align-items:end}
+@media (max-width:760px){.acct-row{grid-template-columns:1fr}}
+.login{min-height:100vh;display:grid;place-items:center;padding:24px max(16px,env(safe-area-inset-left,0px))}
+.lg-card{width:min(400px,100%);background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:28px 24px;display:flex;flex-direction:column;gap:14px;box-shadow:0 10px 30px rgba(0,0,0,.06)}
+.lg-card h1{margin:-6px 0 2px;font:700 24px var(--f-head);color:var(--ink)}
+.lg-form{display:flex;flex-direction:column;gap:12px}
+.lg-mode button{padding:10px 6px;font-size:14px}
+.lg-card input{font-size:16px;padding:10px 12px}
+.lg-help{font-weight:400;color:var(--muted);font-size:11px}
+.lg-go{padding:12px;font-size:15px}
+.lg-msg{margin:0;min-height:1.2em;font-size:13px;color:var(--bad)}
+.lg-msg.ok{color:var(--accent)}
+.lg-adv{font-size:12px;color:var(--muted);border-top:1px solid var(--line);padding-top:10px}
+.lg-adv summary{cursor:pointer}
+.lg-adv .f{margin-top:8px}
+.lg-note{margin:0;font-size:11px;color:var(--muted)}
+.us-st{font:600 11px var(--f-body);padding:2px 8px;border-radius:99px;white-space:nowrap}
+.us-st.pending{background:var(--warn-soft);color:var(--warn)}
+.us-st.active{background:var(--accent-soft);color:var(--accent)}
+.us-st.disabled{background:var(--soft);color:var(--muted)}
+.us-act{display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end}
+.us-reset{display:inline-flex;gap:4px}.us-reset input{width:110px;padding:4px 7px;font-size:12px}
+body.is-user [data-updel],body.is-user #backup-panel,body.is-user #users-panel{display:none!important}
 header.top{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:12px;margin-bottom:16px}
 .eyebrow{font-size:11px;letter-spacing:.14em;color:var(--muted);font-weight:500}
 header.top h1{font-size:22px;font-weight:700}
@@ -206,7 +231,36 @@ tr:last-child td{border-bottom:0}
 
 </head>
 <body>
-<div class="wrap">
+<main class="login" id="login" hidden>
+  <div class="lg-card">
+    <div class="eyebrow">MOMOS COFFEE · FOOD LAB</div>
+    <h1>직원식당 매입 보고</h1>
+    <div class="seg lg-mode" id="lg-mode" role="tablist">
+      <button type="button" data-m="in" aria-pressed="true">로그인</button>
+      <button type="button" data-m="up" aria-pressed="false">가입 신청</button>
+    </div>
+    <form id="lg-form" class="lg-form" autocomplete="on">
+      <label class="f">아이디<input id="lg-id" autocomplete="username" autocapitalize="none" spellcheck="false"></label>
+      <label class="f">비밀번호<input id="lg-pw" type="password" autocomplete="current-password"></label>
+      <button class="btn primary lg-go" id="lg-go" type="submit">로그인</button>
+    </form>
+    <form id="su-form" class="lg-form" autocomplete="off" hidden>
+      <label class="f">아이디 <span class="lg-help">영문 소문자·숫자 3~20자</span><input id="su-id" autocapitalize="none" spellcheck="false" maxlength="20"></label>
+      <label class="f">이름 <span class="lg-help">내역에 입력한 사람으로 남습니다</span><input id="su-name" maxlength="20" placeholder="예: 김민수"></label>
+      <label class="f">비밀번호 <span class="lg-help">4자 이상</span><input id="su-pw" type="password" autocomplete="new-password"></label>
+      <label class="f">비밀번호 확인<input id="su-pw2" type="password" autocomplete="new-password"></label>
+      <button class="btn primary lg-go" id="su-go" type="submit">가입 신청</button>
+      <p class="lg-note">관리자가 승인하면 로그인할 수 있습니다.</p>
+    </form>
+    <p class="lg-msg" id="lg-msg" role="status"></p>
+    <details class="lg-adv" id="lg-adv">
+      <summary>저장소 주소</summary>
+      <label class="f">Apps Script 웹앱 주소<input id="lg-url" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off" spellcheck="false"></label>
+      <p class="lg-note">처음 한 번만 넣으면 이 브라우저에 기억됩니다. config.js에 넣어 두면 비워 둬도 됩니다.</p>
+    </details>
+  </div>
+</main>
+<div class="wrap" id="app" hidden>
   <header class="top">
     <div>
       <div class="eyebrow">MOMOS COFFEE · FOOD LAB</div>
@@ -219,14 +273,16 @@ tr:last-child td{border-bottom:0}
       <button id="tab-history" role="tab" aria-selected="false" data-view="history">지난기록</button>
     </nav>
   </header>
-  <div class="statusrow"><div class="status" id="status">저장소에 연결하는 중…</div><button class="btn small ghost" id="cfg-open" type="button">연결 설정</button></div>
-  <div class="panel" id="setup" hidden>
-    <h2>저장소 연결 <span class="hint">구글 스프레드시트에 붙인 Apps Script 웹앱 주소와 팀 접근 키를 넣어 주세요. 이 브라우저에만 기억됩니다.</span></h2>
-    <div class="frow">
-      <label class="f">Apps Script 웹앱 주소<input id="cfg-url" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off" spellcheck="false"></label>
-      <label class="f">접근 키<input id="cfg-key" type="password" autocomplete="off" spellcheck="false"></label>
-    </div>
-    <div class="actions"><button class="btn primary" id="cfg-save" type="button">연결하기</button><button class="btn" id="cfg-close" type="button">닫기</button><button class="btn ghost" id="cfg-forget" type="button">이 브라우저에서 지우기</button><span class="hint" id="cfg-msg"></span></div>
+  <div class="statusrow"><div class="status" id="status">저장소에 연결하는 중…</div><button class="btn small ghost pend" id="pend-chip" type="button" hidden></button><button class="who" id="lg-who-now" type="button" aria-expanded="false"></button><button class="btn small ghost" id="lg-logout" type="button">로그아웃</button></div>
+  <div class="panel" id="acct" hidden>
+    <h2>내 계정 <span class="hint" id="acct-who"></span></h2>
+    <form id="pw-form" class="frow acct-row" autocomplete="off">
+      <label class="f">지금 비밀번호<input id="pw-old" type="password" autocomplete="current-password"></label>
+      <label class="f">새 비밀번호<input id="pw-new" type="password" autocomplete="new-password"></label>
+      <label class="f">새 비밀번호 확인<input id="pw-new2" type="password" autocomplete="new-password"></label>
+      <div class="actions"><button class="btn primary" type="submit">비밀번호 바꾸기</button></div>
+    </form>
+    <p class="hint" id="acct-msg"></p>
   </div>
   <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
@@ -333,13 +389,18 @@ tr:last-child td{border-bottom:0}
   <!-- ============ 지난기록 ============ -->
   <section id="view-history" hidden>
     <div class="panel" id="uploads-panel">
-      <h2>올린 자료 <span class="hint">한꺼번에 올린 자료를 통째로 지울 수 있습니다</span></h2>
+      <h2>올린 자료 <span class="hint" id="up-hint">한꺼번에 올린 자료를 통째로 지울 수 있습니다</span></h2>
       <div class="tbl-wrap"><table id="up-table"></table></div>
       <div class="actions" style="margin-top:8px"><span class="hint" id="up-msg"></span></div>
     </div>
     <div class="panel" id="backup-panel">
       <h2>전체 자료 백업 <span class="hint">모든 내역·식수·보고서 메모를 파일 하나로 받거나, 받아 둔 백업 파일을 스프레드시트로 가져옵니다</span></h2>
       <div class="actions"><button class="btn" id="bk-save" type="button">전체 자료 백업 받기</button><label class="btn" for="bk-file">백업 파일 가져오기</label><input type="file" id="bk-file" accept=".json,application/json" hidden><span class="hint" id="bk-msg"></span></div>
+    </div>
+    <div class="panel" id="users-panel">
+      <h2>사용자 관리 <span class="hint">가입 신청을 승인하거나 사용을 멈춥니다. 관리자만 보입니다</span></h2>
+      <div class="tbl-wrap"><table id="us-table"></table></div>
+      <div class="actions" style="margin-top:8px"><button class="btn small" id="us-reload" type="button">새로 고침</button><span class="hint" id="us-msg"></span></div>
     </div>
   </section>
 
@@ -1497,14 +1558,14 @@ show(curView,true);
 /* ---------- 구글 스프레드시트 저장소 (Apps Script 웹앱) ---------- */
 /* 아티팩트 저장소와 같은 모양(collection/where/orderBy/limit/onSnapshot/add/doc().set·update·delete)으로
    Apps Script에 요청합니다. 읽기는 한 번에 묶어 보내고, 쓰기는 모아서 한꺼번에 보냅니다. */
-function makeSheetDB(url,key){
+function makeSheetDB(url,token){
   const listeners=new Set();
   let queue=[],flushTimer=null,refreshTimer=null,pollTimer=null,inflight=null;
   const rid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,10);
   async function call(body){
     let r;
     try{
-      r=await fetch(url,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify(Object.assign({key},body))});
+      r=await fetch(url,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify(Object.assign({token},body))});
     }catch(e){const er=new Error("network");er.code="network";throw er}
     let j;try{j=await r.json()}catch(e){const er=new Error("bad_response");er.code="bad_response";throw er}
     if(!j.ok){const er=new Error(j.error||"error");er.code=j.error||"error";throw er}
@@ -1581,46 +1642,153 @@ function makeSheetDB(url,key){
       pollTimer=setInterval(()=>{if(document.visibilityState==="visible")refresh(0)},ms);
       document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")refresh(0)});
     },
-    pending:()=>queue.length+(inflight?1:0)
+    pending:()=>queue.length+(inflight?1:0),
+    setToken:t=>{token=t}
   };
   return db;
 }
 
-const CFG_KEYS={url:"maeip-api-url",key:"maeip-api-key"};
-function cfgGet(k){try{return localStorage.getItem(CFG_KEYS[k])||""}catch(e){return""}}
-function cfgSet(k,v){try{v?localStorage.setItem(CFG_KEYS[k],v):localStorage.removeItem(CFG_KEYS[k])}catch(e){}}
-const ERR_TEXT={unauthorized:"접근 키가 맞지 않습니다.",no_key_set:"Apps Script에 API_KEY가 아직 설정되지 않았습니다.",network:"Apps Script 주소에 연결하지 못했습니다. 주소와 배포 설정(액세스: 모든 사용자)을 확인해 주세요.",bad_response:"Apps Script 응답을 읽지 못했습니다. 주소가 /exec 로 끝나는지 확인해 주세요."};
-const errText=e=>ERR_TEXT[e&&e.code]||("저장소 오류: "+((e&&(e.code||e.message))||e));
-
-function openSetup(msg){
-  $("setup").hidden=false;
-  $("cfg-url").value=cfgGet("url")||((window.MAEIP_CONFIG||{}).apiUrl||"");
-  $("cfg-key").value=cfgGet("key");
-  $("cfg-msg").textContent=msg||"";
-  ($("cfg-url").value?$("cfg-key"):$("cfg-url")).focus();
-}
-$("cfg-open").onclick=()=>$("setup").hidden?openSetup():($("setup").hidden=true);
-$("cfg-close").onclick=()=>$("setup").hidden=true;
-$("cfg-forget").onclick=()=>{cfgSet("url","");cfgSet("key","");$("cfg-key").value="";$("cfg-msg").textContent="이 브라우저에 기억된 연결 정보를 지웠습니다."};
-$("cfg-save").onclick=async()=>{
-  const url=$("cfg-url").value.trim(),key=$("cfg-key").value.trim();
-  if(!/^https:\/\/script\.google(usercontent)?\.com\//.test(url)){$("cfg-msg").textContent="https://script.google.com/macros/s/…/exec 형태의 주소를 넣어 주세요.";return}
-  if(!key){$("cfg-msg").textContent="접근 키를 넣어 주세요.";return}
-  $("cfg-save").disabled=true;$("cfg-msg").textContent="연결을 확인하는 중…";
-  try{
-    const r=await makeSheetDB(url,key).ping();
-    cfgSet("url",url);cfgSet("key",key);
-    $("cfg-msg").textContent=`'${r.sheet||"스프레드시트"}'에 연결했습니다.`;
-    setTimeout(()=>location.reload(),600);
-  }catch(e){$("cfg-msg").textContent=errText(e)}
-  finally{$("cfg-save").disabled=false}
+const CFG_URL="maeip-api-url",CFG_SESSION="maeip-session";
+function lsGet(k){try{return localStorage.getItem(k)||""}catch(e){return""}}
+function lsSet(k,v){try{v?localStorage.setItem(k,v):localStorage.removeItem(k)}catch(e){}}
+const SESSION=(()=>{try{const x=JSON.parse(lsGet(CFG_SESSION)||"null");return x&&x.token&&x.exp>Date.now()?x:null}catch(e){return null}})();
+const apiUrl=()=>lsGet(CFG_URL)||((window.MAEIP_CONFIG||{}).apiUrl||"");
+const ERR_TEXT={
+  bad_login:"아이디 또는 비밀번호가 맞지 않습니다.",
+  pending:"아직 관리자 승인 전입니다. 승인되면 로그인할 수 있습니다.",
+  disabled:"사용이 멈춘 계정입니다. 관리자에게 문의해 주세요.",
+  login_required:"로그인이 만료되었거나 계정 사용이 멈췄습니다. 다시 로그인해 주세요.",
+  forbidden:"관리자만 할 수 있는 일입니다.",
+  id_taken:"이미 있는 아이디입니다. 다른 아이디를 써 주세요.",
+  bad_id:"아이디는 영문 소문자·숫자(. _ - 가능) 3~20자로 해 주세요.",
+  bad_name:"이름을 넣어 주세요 (20자 이내).",
+  short_pw:"비밀번호는 4자 이상으로 해 주세요.",
+  admin_pw_in_props:"관리자 비밀번호는 Apps Script 스크립트 속성 PW_ADMIN에서 바꿉니다.",
+  no_key_set:"Apps Script 스크립트 속성에 API_KEY가 없습니다.",
+  network:"저장소 주소에 연결하지 못했습니다. 주소와 배포 설정(액세스: 모든 사용자)을 확인해 주세요.",
+  bad_response:"저장소 응답을 읽지 못했습니다. 주소가 /exec 로 끝나는지 확인해 주세요."
 };
+const errText=e=>ERR_TEXT[e&&e.code]||("저장소 오류: "+((e&&(e.code||e.message))||e));
+async function api(url,body){
+  let j;
+  try{j=await fetch(url,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify(body)}).then(r=>r.json())}
+  catch(e){j={ok:false,error:"network"}}
+  if(!j.ok){const e=new Error(j.error);e.code=j.error;throw e}
+  return j;
+}
+function saveSession(r){lsSet(CFG_SESSION,JSON.stringify({token:r.token,user:r.user,name:r.name,admin:!!r.admin,exp:r.exp}))}
+
+function logout(msg){
+  lsSet(CFG_SESSION,"");
+  try{sessionStorage.setItem("maeip-login-msg",msg||"")}catch(e){}
+  location.reload();
+}
+$("lg-logout").onclick=()=>logout("로그아웃했습니다.");
+
+function showLogin(){
+  $("app").hidden=true;$("login").hidden=false;
+  const msg=(t,ok)=>{$("lg-msg").textContent=t||"";$("lg-msg").classList.toggle("ok",!!ok)};
+  const mode=m=>{
+    document.querySelectorAll("#lg-mode button").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.m===m)));
+    $("lg-form").hidden=m!=="in";$("su-form").hidden=m!=="up";msg("");
+    (m==="in"?($("lg-id").value?$("lg-pw"):$("lg-id")):$("su-id")).focus();
+  };
+  document.querySelectorAll("#lg-mode button").forEach(b=>b.onclick=()=>mode(b.dataset.m));
+  $("lg-id").value=lsGet("maeip-last-user");
+  $("lg-url").value=apiUrl();
+  if(!apiUrl())$("lg-adv").open=true;
+  mode("in");
+  let m="";try{m=sessionStorage.getItem("maeip-login-msg")||"";sessionStorage.removeItem("maeip-login-msg")}catch(e){}
+  msg(m,m==="로그아웃했습니다.");
+  const getUrl=()=>{
+    const url=$("lg-url").value.trim();
+    if(!/^https:\/\/script\.google(usercontent)?\.com\//.test(url)){$("lg-adv").open=true;msg("저장소 주소(https://script.google.com/macros/s/…/exec)를 넣어 주세요.");return""}
+    if(url!==((window.MAEIP_CONFIG||{}).apiUrl||""))lsSet(CFG_URL,url);else lsSet(CFG_URL,"");
+    return url;
+  };
+  $("lg-form").onsubmit=async ev=>{
+    ev.preventDefault();
+    const url=getUrl();if(!url)return;
+    const id=$("lg-id").value.trim().toLowerCase(),pw=$("lg-pw").value;
+    if(!id){msg("아이디를 넣어 주세요.");$("lg-id").focus();return}
+    if(!pw){msg("비밀번호를 넣어 주세요.");$("lg-pw").focus();return}
+    $("lg-go").disabled=true;msg("확인하는 중…",true);
+    try{
+      const r=await api(url,{op:"login",user:id,pw});
+      lsSet("maeip-last-user",id);saveSession(r);
+      msg(r.name+"님, 반갑습니다.",true);location.reload();
+    }catch(e){msg(errText(e));$("lg-pw").select()}
+    finally{$("lg-go").disabled=false}
+  };
+  $("su-form").onsubmit=async ev=>{
+    ev.preventDefault();
+    const url=getUrl();if(!url)return;
+    const id=$("su-id").value.trim().toLowerCase(),name=$("su-name").value.trim(),pw=$("su-pw").value;
+    if(!/^[a-z0-9._-]{3,20}$/.test(id)){msg(ERR_TEXT.bad_id);$("su-id").focus();return}
+    if(!name){msg(ERR_TEXT.bad_name);$("su-name").focus();return}
+    if(pw.length<4){msg(ERR_TEXT.short_pw);$("su-pw").focus();return}
+    if(pw!==$("su-pw2").value){msg("비밀번호 확인이 다릅니다.");$("su-pw2").focus();return}
+    $("su-go").disabled=true;msg("신청하는 중…",true);
+    try{
+      await api(url,{op:"signup",user:id,name,pw});
+      $("su-form").reset();lsSet("maeip-last-user",id);$("lg-id").value=id;
+      document.querySelectorAll("#lg-mode button").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.m==="in")));
+      $("lg-form").hidden=false;$("su-form").hidden=true;
+      msg(`가입 신청을 받았습니다. 관리자가 승인하면 '${id}'로 로그인할 수 있습니다.`,true);
+    }catch(e){msg(errText(e))}
+    finally{$("su-go").disabled=false}
+  };
+}
+
+/* 내 계정: 비밀번호 바꾸기 */
+$("lg-who-now").onclick=()=>{const p=$("acct");p.hidden=!p.hidden;$("lg-who-now").setAttribute("aria-expanded",String(!p.hidden));if(!p.hidden)$("pw-old").focus()};
+$("pw-form").onsubmit=async ev=>{
+  ev.preventDefault();
+  const m=$("acct-msg");
+  if(SESSION.user==="admin"){m.textContent=ERR_TEXT.admin_pw_in_props;return}
+  const old=$("pw-old").value,pw=$("pw-new").value;
+  if(pw.length<4){m.textContent=ERR_TEXT.short_pw;return}
+  if(pw!==$("pw-new2").value){m.textContent="새 비밀번호 확인이 다릅니다.";return}
+  try{const r=await api(apiUrl(),{op:"passwd",token:SESSION.token,old,pw});saveSession(r);Object.assign(SESSION,{token:r.token,exp:r.exp});S.db.setToken(r.token);$("pw-form").reset();m.textContent="비밀번호를 바꿨습니다. 다른 기기에서는 다시 로그인해야 합니다."}
+  catch(e){m.textContent=errText(e)}
+};
+
+/* 사용자 관리 (관리자) */
+const US_ST={pending:"승인 대기",active:"사용 중",disabled:"사용 중지"};
+const fmtDay=x=>x?String(x).slice(0,10).replace(/-/g,"."):"—";
+async function loadUsers(action,id,pw){
+  const m=$("us-msg");m.textContent=action?"처리하는 중…":"불러오는 중…";
+  try{
+    const r=await api(apiUrl(),{op:"users",token:SESSION.token,action,id,pw});
+    const us=r.users.slice().sort((a,b)=>(a.status==="pending"?0:1)-(b.status==="pending"?0:1)||String(b.createdAt).localeCompare(String(a.createdAt)));
+    const pend=us.filter(u=>u.status==="pending").length;
+    $("pend-chip").hidden=!pend;$("pend-chip").textContent=`승인 대기 ${pend}명`;
+    $("us-table").innerHTML=`<thead><tr><th>이름</th><th>아이디</th><th>상태</th><th>권한</th><th>가입 신청</th><th>마지막 로그인</th><th></th></tr></thead><tbody>${
+      us.length?us.map(u=>`<tr><td>${esc(u.name)}</td><td>${esc(u.id)}</td><td><span class="us-st ${esc(u.status)}">${US_ST[u.status]||esc(u.status)}</span></td><td>${u.role==="admin"?"관리자":"셰프"}</td><td class="num">${fmtDay(u.createdAt)}</td><td class="num">${fmtDay(u.lastLogin)}</td><td><div class="us-act">${
+        u.status==="pending"?`<button class="btn small primary" data-us="approve" data-id="${esc(u.id)}">승인</button><button class="btn small" data-us="delete" data-id="${esc(u.id)}">거절</button>`
+        :u.status==="active"?`<button class="btn small" data-us="disable" data-id="${esc(u.id)}">사용 중지</button>`
+        :`<button class="btn small" data-us="enable" data-id="${esc(u.id)}">다시 사용</button><button class="btn small" data-us="delete" data-id="${esc(u.id)}">삭제</button>`
+      }${u.status!=="pending"?`<button class="btn small ghost" data-us="${u.role==="admin"?"user":"admin"}" data-id="${esc(u.id)}">${u.role==="admin"?"관리자 해제":"관리자로"}</button><span class="us-reset"><input type="text" placeholder="새 비밀번호" data-pw="${esc(u.id)}" autocomplete="off"><button class="btn small ghost" data-us="reset" data-id="${esc(u.id)}">초기화</button></span>`:""}</div></td></tr>`).join("")
+      :`<tr><td colspan="7" class="hint">아직 가입한 사람이 없습니다. 로그인 화면의 '가입 신청'으로 받습니다.</td></tr>`}</tbody>`;
+    const done={approve:"승인했습니다.",enable:"다시 쓸 수 있게 했습니다.",disable:"사용을 멈췄습니다.",delete:"삭제했습니다.",admin:"관리자로 바꿨습니다.",user:"셰프 권한으로 바꿨습니다.",reset:"비밀번호를 바꿨습니다. 본인에게 알려 주세요."};
+    m.textContent=action?(id+" · "+(done[action]||"처리했습니다.")):`${us.length}명 · 승인 대기 ${pend}명`;
+  }catch(e){m.textContent=errText(e)}
+}
+$("us-table").addEventListener("click",e=>{
+  const b=e.target.closest("[data-us]");if(!b)return;
+  const act=b.dataset.us,id=b.dataset.id;
+  if(act==="reset"){const v=$("us-table").querySelector(`[data-pw="${CSS.escape(id)}"]`).value.trim();if(v.length<4){$("us-msg").textContent="새 비밀번호를 4자 이상 넣어 주세요.";return}loadUsers("reset",id,v);return}
+  if(act==="delete"||act==="disable"){if(b.dataset.armed!=="1"){b.dataset.armed="1";const t=b.textContent;b.textContent="한 번 더 누르기";setTimeout(()=>{b.dataset.armed="";b.textContent=t},3000);return}}
+  loadUsers(act,id);
+});
+$("us-reload").onclick=()=>loadUsers();
+$("pend-chip").onclick=()=>{show("history");$("users-panel").scrollIntoView({behavior:"smooth"})};
 
 /* 백업 파일 가져오기 */
 $("bk-file").addEventListener("change",async ev=>{
   const f=ev.target.files[0];ev.target.value="";if(!f)return;
   const msg=$("bk-msg");
-  if(!S.db){msg.textContent="먼저 저장소에 연결해 주세요.";return}
+  if(!S.db){msg.textContent="먼저 로그인해 주세요.";return}
   let data;
   try{data=JSON.parse(await f.text())}catch(e){msg.textContent="백업 파일을 읽지 못했습니다.";return}
   if(!data||data.format!=="maeip-backup"||!data.collections){msg.textContent="직원식당 매입 백업 파일이 아닙니다.";return}
@@ -1637,15 +1805,27 @@ $("bk-file").addEventListener("change",async ev=>{
 });
 
 (async()=>{
-  const url=cfgGet("url")||((window.MAEIP_CONFIG||{}).apiUrl||""),key=cfgGet("key");
-  if(!url||!key){setStatus("저장소가 아직 연결되지 않았습니다. '연결 설정'에서 주소와 접근 키를 넣어 주세요. 예시 보고서는 볼 수 있습니다.",true);openSetup();return}
-  S.db=makeSheetDB(url,key);
+  const url=apiUrl();
+  if(!url||!SESSION){showLogin();return}
+  $("login").hidden=true;$("app").hidden=false;
+  $("lg-who-now").textContent=SESSION.name+(SESSION.admin&&SESSION.user!=="admin"?" · 관리자":"");
+  $("acct-who").textContent=`${SESSION.name} (${SESSION.user})`;
+  if(SESSION.user==="admin"){$("pw-form").hidden=true;$("acct-msg").textContent=ERR_TEXT.admin_pw_in_props}
+  if(!SESSION.admin){
+    document.body.classList.add("is-user");
+    $("up-hint").textContent="올린 자료 지우기는 관리자만 할 수 있습니다";
+  }
+  S.db=makeSheetDB(url,SESSION.token);
   let warned=false;
-  S.db.onError(e=>{if(!warned){warned=true;setStatus(errText(e),true);if(e.code==="unauthorized"||e.code==="no_key_set")openSetup(errText(e));setTimeout(()=>warned=false,15000)}});
+  S.db.onError(e=>{
+    if(e.code==="login_required"){logout(errText(e));return}
+    if(!warned){warned=true;setStatus(errText(e),true);setTimeout(()=>warned=false,15000)}
+  });
   subscribeMonth(S.month);
   S.db.collection("uploads").orderBy("at","desc").limit(40).onSnapshot(snap=>{S.uploads=snap.docs.map(d=>Object.assign({id:d.id},d.data()));renderUploads()},()=>{});
   renderUploads();
   S.db.startPolling(60000);
+  if(SESSION.admin)loadUsers();
   window.addEventListener("beforeunload",e=>{if(S.db.pending()){e.preventDefault();e.returnValue=""}});
 })();
 
