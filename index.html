@@ -35,6 +35,12 @@ h1,h2,h3{font-family:var(--f-head);text-wrap:balance;margin:0}
 .num{font-variant-numeric:tabular-nums}
 .statusrow{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.statusrow .status{flex:1;min-width:0}
 .who{font:600 12px var(--f-body);color:var(--accent);background:var(--accent-soft);padding:4px 10px;border-radius:99px;border:0;cursor:pointer}
+.sync{font:500 12px var(--f-body);color:var(--muted);display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.sync::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--accent)}
+.sync.busy::before{background:var(--warn);animation:syncp 1s ease-in-out infinite}
+.sync.err{color:var(--bad)}.sync.err::before{background:var(--bad)}
+@keyframes syncp{50%{opacity:.25}}
+@media (prefers-reduced-motion:reduce){.sync.busy::before{animation:none}}
 .pend{color:var(--warn)!important;background:var(--warn-soft)!important;border-radius:99px}
 .acct-row{grid-template-columns:repeat(3,minmax(0,1fr)) auto;align-items:end}
 @media (max-width:760px){.acct-row{grid-template-columns:1fr}}
@@ -94,6 +100,8 @@ input:focus-visible,select:focus-visible,textarea:focus-visible,button:focus-vis
 .btn:disabled{opacity:.5;cursor:default}
 .actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .tbl-wrap{overflow-x:auto;border:1px solid var(--line);border-radius:8px}
+.calc{font-size:11px;color:var(--accent);font-weight:500;min-height:0;line-height:1.3;font-variant-numeric:tabular-nums}
+.calc:empty{display:none}
 .tbl-wrap .cat-sel{min-width:0;width:auto;padding:3px 6px;font-size:12px;border-color:transparent;background:transparent;color:var(--ink)}
 .tbl-wrap .cat-sel:hover,.tbl-wrap .cat-sel:focus{border-color:var(--line);background:var(--paper)}
 .tbl-wrap select{width:auto;min-width:96px}
@@ -275,7 +283,7 @@ tr:last-child td{border-bottom:0}
       <button id="tab-history" role="tab" aria-selected="false" data-view="history">지난기록</button>
     </nav>
   </header>
-  <div class="statusrow"><div class="status" id="status">저장소에 연결하는 중…</div><button class="btn small ghost pend" id="pend-chip" type="button" hidden></button><button class="who" id="lg-who-now" type="button" aria-expanded="false"></button><button class="btn small ghost" id="lg-logout" type="button">로그아웃</button></div>
+  <div class="statusrow"><div class="status" id="status">저장소에 연결하는 중…</div><span class="sync" id="sync" role="status"></span><button class="btn small ghost pend" id="pend-chip" type="button" hidden></button><button class="who" id="lg-who-now" type="button" aria-expanded="false"></button><button class="btn small ghost" id="lg-logout" type="button">로그아웃</button></div>
   <div class="panel" id="acct" hidden>
     <h2>내 계정 <span class="hint" id="acct-who"></span></h2>
     <form id="pw-form" class="frow acct-row" autocomplete="off">
@@ -317,9 +325,9 @@ tr:last-child td{border-bottom:0}
           </div>
           <label class="splitchk"><input type="checkbox" id="f-split"> 면세·과세 금액을 따로 입력</label>
           <div class="frow tax3">
-            <label class="f" id="lab-gross">총 구입액 (VAT 포함)<input id="f-gross" inputmode="numeric" placeholder="0" class="num"></label>
-            <label class="f"><span id="lab-free">그 중 면세 금액</span><input id="f-free" inputmode="numeric" placeholder="0" class="num"></label>
-            <label class="f" id="lab-taxed">과세 금액 (VAT 포함)<input id="f-taxed" inputmode="numeric" placeholder="0" class="num"></label>
+            <label class="f" id="lab-gross">총 구입액 (VAT 포함)<input id="f-gross" inputmode="tel" placeholder="0 · 여러 품목은 20000+10000" class="num" autocomplete="off"><small class="calc" data-calc="f-gross"></small></label>
+            <label class="f"><span id="lab-free">그 중 면세 금액</span><input id="f-free" inputmode="tel" placeholder="0" class="num" autocomplete="off"><small class="calc" data-calc="f-free"></small></label>
+            <label class="f" id="lab-taxed">과세 금액 (VAT 포함)<input id="f-taxed" inputmode="tel" placeholder="0" class="num" autocomplete="off"><small class="calc" data-calc="f-taxed"></small></label>
             <div class="f-total"><span>합계</span><b class="num" id="f-total">0원</b><small id="f-taxhint"></small></div>
           </div>
           <div class="f" style="font-size:12px;color:var(--muted);font-weight:500;margin-bottom:12px">표시 (절감·점검 항목에 쓰입니다)
@@ -487,6 +495,16 @@ const nextMonth=m=>{let [y,mo]=m.split("-").map(Number);mo++;if(mo>12){mo=1;y++}
 const daysIn=m=>{const [y,mo]=m.split("-").map(Number);return new Date(y,mo,0).getDate()};
 const siteOf=id=>SITES.find(s=>s.id===id)||SITES[0];
 const parseAmt=v=>{const n=Number(String(v??"").replace(/[^\d.-]/g,""));return isFinite(n)?Math.round(n):0};
+/* 금액 칸 계산식: 20000+10000+20000, 12000*3, 50,000-3,000 처럼 넣으면 계산 */
+const isCalc=v=>/\d\s*[-+*×xX]\s*[\d(]/.test(String(v??"").replace(/,/g,""));
+const calcAmt=v=>{
+  const s=String(v??"").replace(/[,\s원]/g,"").replace(/[×xX]/g,"*");
+  if(!s)return 0;
+  if(!/^[-+]?\d+(\.\d+)?([-+*]\d+(\.\d+)?)*$/.test(s))return parseAmt(v);
+  let t=0;(s.match(/[-+]?[^-+]+/g)||[]).forEach(term=>{const sign=term[0]==="-"?-1:1;t+=sign*term.replace(/^[-+]/,"").split("*").reduce((a,b)=>a*Number(b),1)});
+  return isFinite(t)?Math.round(t):0;
+};
+const calcText=v=>String(v??"").replace(/[\s원]/g,"").replace(/[×xX]/g,"×").replace(/\*/g,"×").replace(/\d[\d,]*/g,m=>Number(m.replace(/,/g,"")).toLocaleString("ko-KR")).replace(/([-+×])/g," $1 ").trim();
 const isMeatShop=v=>/(정육|식육|축산|미트)/.test(v||"");
 function guessCat(item,vendor){
   if(isMeatShop(vendor)) return "육류";
@@ -634,14 +652,25 @@ function initForm(){
     TAGS.forEach(t=>{if(t.id!=="taxfree")$("tag-"+t.id).checked=tags.includes(t.id)});
   };
   $("f-item").addEventListener("input",auto);$("f-vendor").addEventListener("input",auto);
-  const fmt=el=>{const n=parseAmt(el.value);el.value=el.value.trim()===""?"":n.toLocaleString("ko-KR")};
-  ["f-gross","f-free","f-taxed"].forEach(id=>{$(id).addEventListener("blur",()=>fmt($(id)));$(id).addEventListener("input",formTotal)});
+  const calcEl=id=>document.querySelector(`[data-calc="${id}"]`);
+  const fmt=el=>{
+    const raw=el.value.trim(),c=calcEl(el.id);
+    if(raw===""){el.value="";if(c)c.textContent="";return}
+    const n=calcAmt(raw);
+    if(isCalc(raw)&&c)c.textContent=`${calcText(raw)} = ${n.toLocaleString("ko-KR")}원`;
+    el.value=n.toLocaleString("ko-KR");
+  };
+  ["f-gross","f-free","f-taxed"].forEach(id=>{
+    $(id).addEventListener("blur",()=>{fmt($(id));formTotal()});
+    $(id).addEventListener("keydown",e=>{if(e.key==="Enter"&&isCalc($(id).value)){e.preventDefault();fmt($(id));formTotal()}});
+    $(id).addEventListener("input",()=>{const v=$(id).value,c=calcEl(id);if(c)c.textContent=isCalc(v)?`= ${calcAmt(v).toLocaleString("ko-KR")}원`:"";formTotal()});
+  });
   let sp=false;try{sp=localStorage.getItem("maeip-split")==="1"}catch(_){}
   $("f-split").checked=sp;
   $("f-split").addEventListener("change",()=>{
     const on=$("f-split").checked;try{localStorage.setItem("maeip-split",on?"1":"0")}catch(_){}
-    if(!on){const t=parseAmt($("f-free").value)+parseAmt($("f-taxed").value);$("f-gross").value=t?t.toLocaleString("ko-KR"):""}
-    else if(parseAmt($("f-taxed").value)<0&&parseAmt($("f-gross").value)>0)$("f-taxed").value="";
+    if(!on){const t=calcAmt($("f-free").value)+calcAmt($("f-taxed").value);$("f-gross").value=t?t.toLocaleString("ko-KR"):""}
+    else if(calcAmt($("f-taxed").value)<0&&calcAmt($("f-gross").value)>0)$("f-taxed").value="";
     splitMode();formTotal();
   });
   splitMode();formTotal();
@@ -650,9 +679,9 @@ function initForm(){
   $("entry-form").addEventListener("submit",async e=>{
     e.preventDefault();
     if(!S.db){$("f-msg").textContent="저장소에 연결되지 않아 저장할 수 없습니다.";return}
-    const taxFree=parseAmt($("f-free").value),taxable=parseAmt($("f-taxed").value),amount=taxFree+taxable;
+    const taxFree=calcAmt($("f-free").value),taxable=calcAmt($("f-taxed").value),amount=taxFree+taxable;
     if(!amount){$("f-msg").textContent=$("f-split").checked?"면세 또는 과세 금액을 입력해 주세요.":"총 구입액을 입력해 주세요.";return}
-    if(!$("f-split").checked){const g=parseAmt($("f-gross").value);if(g>0&&taxFree>g){$("f-msg").textContent="면세 금액이 총 구입액보다 큽니다.";return}}
+    if(!$("f-split").checked){const g=calcAmt($("f-gross").value);if(g>0&&taxFree>g){$("f-msg").textContent="면세 금액이 총 구입액보다 큽니다.";return}}
     const rec={site:$("f-site").dataset.value,source:$("f-source").dataset.value,date:$("f-date").value,vendor:normVendor($("f-vendor").value),item:$("f-item").value.trim(),category:$("f-cat").value,kind:$("f-kind").value,reason:$("f-source").dataset.value==="card"?($("f-reason").value.trim()||"식당운영"):"",event:$("f-source").dataset.value==="card"?$("f-event").value.trim():"",taxFree,taxable,amount,tags:TAGS.map(t=>t.id).filter(id=>$("tag-"+id).checked),updatedAt:new Date().toISOString()};
     $("f-submit").disabled=true;
     try{
@@ -666,6 +695,7 @@ function initForm(){
 }
 function resetForm(keep){
   S.editingId=null;$("form-title").textContent="한 건 입력";$("f-cancel").hidden=true;$("f-submit").textContent="저장";
+  document.querySelectorAll("[data-calc]").forEach(c=>c.textContent="");
   $("f-item").value="";$("f-gross").value="";$("f-free").value="";$("f-taxed").value="";$("f-event").value="";$("f-kind").value="식자재";S.kindTouched=false;formTotal();TAGS.forEach(t=>$("tag-"+t.id).checked=false);
   if(!keep){$("f-msg").textContent=""}
   $("f-item").focus();
@@ -674,7 +704,7 @@ function editEntry(id){
   const e=S.entries.find(x=>x.id===id);if(!e)return;
   S.editingId=id;show("input");
   seg($("f-site"),SITES,e.site);seg($("f-source"),srcItems,e.source);
-  $("f-date").value=e.date;$("f-vendor").value=e.vendor;$("f-item").value=e.item;$("f-cat").value=e.category;$("f-free").value=tfOf(e).toLocaleString("ko-KR");$("f-taxed").value=txOf(e).toLocaleString("ko-KR");$("f-gross").value=(e.amount||0).toLocaleString("ko-KR");formTotal();
+  $("f-date").value=e.date;$("f-vendor").value=e.vendor;$("f-item").value=e.item;$("f-cat").value=e.category;$("f-free").value=tfOf(e).toLocaleString("ko-KR");$("f-taxed").value=txOf(e).toLocaleString("ko-KR");$("f-gross").value=(e.amount||0).toLocaleString("ko-KR");document.querySelectorAll("[data-calc]").forEach(c=>c.textContent="");formTotal();
   $("f-kind").value=kindOf(e);S.kindTouched=true;$("f-reason").value=e.reason||"";$("f-event").value=e.event||"";$("f-cardrow").hidden=e.source!=="card";
   TAGS.forEach(t=>$("tag-"+t.id).checked=(e.tags||[]).includes(t.id));
   $("form-title").textContent="내역 수정";$("f-submit").textContent="수정 저장";$("f-cancel").hidden=false;$("f-msg").textContent="";
@@ -688,7 +718,7 @@ function splitMode(){
 function formTotal(){
   const box=$("f-total").parentElement;box.classList.remove("bad");
   if(!$("f-split").checked){
-    const g=parseAmt($("f-gross").value),f=parseAmt($("f-free").value),x=g-f;
+    const g=calcAmt($("f-gross").value),f=calcAmt($("f-free").value),x=g-f;
     $("f-taxed").value=(g||f)?x.toLocaleString("ko-KR"):"";
     box.querySelector("span").textContent="과세 금액 (자동 계산)";
     $("f-total").textContent=won(x);
@@ -697,7 +727,7 @@ function formTotal(){
     return;
   }
   box.querySelector("span").textContent="합계";
-  const f=parseAmt($("f-free").value),x=parseAmt($("f-taxed").value);
+  const f=calcAmt($("f-free").value),x=calcAmt($("f-taxed").value);
   $("f-total").textContent=won(f+x);
   const g=guessTax($("f-item").value,$("f-cat").value);
   $("f-taxhint").textContent=(f||x)?`면세 ${won(f)} · 과세 ${won(x)}`:($("f-item").value.trim()?`품목으로 보면 ${g==="free"?"면세":"과세"} 품목입니다`:"");
@@ -1578,12 +1608,26 @@ armGuard();
 show(curView,true);
 
 /* ---------- 구글 스프레드시트 저장소 (Apps Script 웹앱) ---------- */
-/* 아티팩트 저장소와 같은 모양(collection/where/orderBy/limit/onSnapshot/add/doc().set·update·delete)으로
-   Apps Script에 요청합니다. 읽기는 한 번에 묶어 보내고, 쓰기는 모아서 한꺼번에 보냅니다. */
+/* 아티팩트 저장소와 같은 모양(collection/where/orderBy/limit/onSnapshot/add/doc().set·update·delete).
+   빠르게 보이도록:
+   1) 마지막으로 받은 자료를 이 브라우저에 보관했다가 열자마자 먼저 보여 주고, 뒤에서 최신 자료로 바꿉니다.
+   2) 저장·수정·삭제는 화면에 바로 반영하고, 시트에는 모아서 뒤에서 보냅니다.
+   3) 읽기는 한 번에 묶어 보냅니다. */
 function makeSheetDB(url,token){
   const listeners=new Set();
-  let queue=[],flushTimer=null,refreshTimer=null,pollTimer=null,inflight=null;
+  let queue=[],pendingW=[],flushTimer=null,refreshTimer=null,pollTimer=null,inflight=null,notifyTimer=null;
+  let reading=0,writeEpoch=0,lastSync=null,lastErr=null;
+  let onError=()=>{},onSync=()=>{};
   const rid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,10);
+  const clone=o=>JSON.parse(JSON.stringify(o));
+  const CK="maeip-cache:";
+  const ckey=q=>CK+JSON.stringify(q);
+  function cacheGet(q){try{const v=localStorage.getItem(ckey(q));return v?JSON.parse(v):null}catch(e){return null}}
+  function cachePut(q,docs){
+    try{localStorage.setItem(ckey(q),JSON.stringify({at:Date.now(),docs}))}
+    catch(e){try{Object.keys(localStorage).filter(k=>k.startsWith(CK)).forEach(k=>localStorage.removeItem(k))}catch(_){}}
+  }
+  const sync=()=>{try{onSync({reading:reading>0,pending:pendingW.length,lastSync,error:lastErr})}catch(e){}};
   async function call(body){
     let r;
     try{
@@ -1593,43 +1637,119 @@ function makeSheetDB(url,token){
     if(!j.ok){const er=new Error(j.error||"error");er.code=j.error||"error";throw er}
     return j;
   }
-  const qsnap=docs=>({metadata:{fromCache:false,hasPendingWrites:false},docs:docs.map(d=>({id:d.id,exists:true,data:()=>JSON.parse(JSON.stringify(d.data))})),size:docs.length,empty:!docs.length});
-  const dsnap=(id,docs)=>{const d=docs[0];return{id,metadata:{fromCache:false,hasPendingWrites:false},exists:!!d,data:()=>d?JSON.parse(JSON.stringify(d.data)):undefined}};
-  async function read(queries){return (await call({op:"read",queries})).results}
+  const meta=(fromCache)=>({fromCache:!!fromCache,hasPendingWrites:pendingW.length>0});
+  const qsnap=(docs,fromCache)=>({metadata:meta(fromCache),docs:docs.map(d=>({id:d.id,exists:true,data:()=>clone(d.data)})),size:docs.length,empty:!docs.length});
+  const dsnap=(id,docs,fromCache)=>{const d=docs[0];return{id,metadata:meta(fromCache),exists:!!d,data:()=>d?clone(d.data):undefined}};
+  const snapOf=(l,fromCache)=>l.q.id?dsnap(l.q.id,l.docs,fromCache):qsnap(l.docs,fromCache);
+
+  /* 조건 비교 (서버와 같은 규칙) */
+  function match(v,op,x){
+    switch(op){
+      case"==":return v===x;case"!=":return v!==x;
+      case"<":return v!==undefined&&v<x;case"<=":return v!==undefined&&v<=x;
+      case">":return v!==undefined&&v>x;case">=":return v!==undefined&&v>=x;
+      case"in":return(x||[]).includes(v);case"not-in":return!(x||[]).includes(v);
+      case"array-contains":return Array.isArray(v)&&v.includes(x);
+    }
+    return false;
+  }
+  const fits=(q,data)=>(q.where||[]).every(w=>match(data[w[0]],w[1],w[2]));
+  function shape(q,docs){
+    if(q.orderBy){const[f,d]=q.orderBy,dir=d==="desc"?-1:1;docs.sort((a,b)=>{const x=a.data[f],y=b.data[f];if(x===undefined)return 1;if(y===undefined)return -1;return x<y?-dir:x>y?dir:0})}
+    return q.limit?docs.slice(0,q.limit):docs;
+  }
+  /* 쓰기 한 건을 목록에 반영 */
+  function applyTo(l,w){
+    if(!l.docs||l.q.col!==w.col)return false;
+    const q=l.q,i=l.docs.findIndex(d=>d.id===w.id),old=i>=0?l.docs[i]:null;
+    if(q.id&&q.id!==w.id)return false;
+    let data=null;
+    if(w.op==="set")data=clone(w.data);
+    else if(w.op==="update"){
+      if(!old&&!q.id)return false;
+      data=Object.assign({},old?old.data:{},clone(w.data));
+    }
+    if(w.op==="delete"||!(q.id||fits(q,data))){if(i<0)return false;l.docs.splice(i,1);return true}
+    if(i>=0)l.docs[i]={id:w.id,data};else l.docs.push({id:w.id,data});
+    if(!q.id)l.docs=shape(q,l.docs);
+    return true;
+  }
+  function notifySoon(){
+    clearTimeout(notifyTimer);
+    notifyTimer=setTimeout(()=>{listeners.forEach(l=>{if(l.dirty){l.dirty=false;try{l.next(snapOf(l,false))}catch(e){console.error(e)}}})},0);
+  }
+
   async function refreshNow(){
     clearTimeout(refreshTimer);refreshTimer=null;
     const ls=[...listeners];if(!ls.length)return;
+    const epoch=writeEpoch;
+    reading++;sync();
     try{
       const res=await read(ls.map(l=>l.q));
-      ls.forEach((l,i)=>{if(!listeners.has(l))return;try{l.next(l.q.id?dsnap(l.q.id,res[i]):qsnap(res[i]))}catch(e){console.error(e)}});
-    }catch(e){ls.forEach(l=>l.err&&l.err(e));onError(e)}
+      if(epoch!==writeEpoch){refresh(0);return}   /* 읽는 사이에 저장이 끝났으면 다시 읽음 */
+      lastSync=new Date();lastErr=null;
+      ls.forEach((l,i)=>{
+        if(!listeners.has(l))return;
+        const json=JSON.stringify(res[i]);
+        if(!l.q.id)cachePut(l.q,res[i]);
+        l.docs=clone(res[i]);
+        pendingW.forEach(w=>applyTo(l,w));          /* 아직 시트에 안 간 변경은 위에 다시 얹음 */
+        const shown=JSON.stringify(l.docs);
+        if(l.gotServer&&shown===l.lastShown)return; /* 바뀐 게 없으면 다시 그리지 않음 */
+        l.gotServer=true;l.lastShown=shown;
+        try{l.next(snapOf(l,false))}catch(e){console.error(e)}
+      });
+    }catch(e){lastErr=e;ls.forEach(l=>l.err&&l.err(e));onError(e)}
+    finally{reading--;sync()}
   }
+  async function read(queries){return (await call({op:"read",queries})).results}
   function refresh(delay){clearTimeout(refreshTimer);refreshTimer=setTimeout(refreshNow,delay==null?30:delay)}
   function listen(q,next,err){
-    const l={q,next,err};listeners.add(l);refresh();
+    const l={q,next,err,docs:null};listeners.add(l);
+    if(!q.id){const c=cacheGet(q);if(c){l.docs=c.docs;pendingW.forEach(w=>applyTo(l,w));setTimeout(()=>{if(listeners.has(l)&&!l.gotServer){try{next(snapOf(l,true))}catch(e){console.error(e)}}},0)}}
+    refresh();
     return()=>listeners.delete(l);
   }
+  /* 보낼 변경(보관함): 창을 닫거나 인터넷이 끊겨도 이 브라우저에 남았다가 다음에 이어서 보냄 */
+  const OBK="maeip-outbox:"+String(token).split("|")[0];
+  const persist=()=>{try{pendingW.length?localStorage.setItem(OBK,JSON.stringify(pendingW)):localStorage.removeItem(OBK)}catch(e){}};
+  let retryMs=0;
   function write(w){
-    return new Promise((resolve,reject)=>{
-      queue.push({w,resolve,reject});
-      if(!flushTimer)flushTimer=setTimeout(flush,40);
-    });
+    pendingW.push(w);queue.push(w);persist();
+    listeners.forEach(l=>{if(applyTo(l,w))l.dirty=true});
+    notifySoon();sync();
+    if(!flushTimer)flushTimer=setTimeout(flush,60);
+    return Promise.resolve();   /* 화면은 바로 반영, 시트 저장은 뒤에서 */
   }
+  const retryable=e=>["network","bad_response","error"].includes(e&&e.code)||/timeout|Service|exceeded|lock/i.test(String(e&&e.code));
   async function flush(){
     flushTimer=null;
     if(inflight){await inflight.catch(()=>{});}
     const items=queue;queue=[];if(!items.length)return;
+    let failed=false;
     inflight=(async()=>{
       for(let i=0;i<items.length;i+=400){
         const part=items.slice(i,i+400);
-        try{await call({op:"batch",writes:part.map(x=>x.w)});part.forEach(x=>x.resolve())}
-        catch(e){part.forEach(x=>x.reject(e));onError(e)}
+        try{
+          await call({op:"batch",writes:part});lastErr=null;retryMs=0;
+          const done=new Set(part);pendingW=pendingW.filter(w=>!done.has(w));
+        }catch(e){
+          failed=true;lastErr=e;
+          if(retryable(e)){            /* 잠시 뒤 다시 보냄 (5초 → 최대 1분) */
+            queue=items.slice(i).concat(queue);
+            retryMs=Math.min(60000,retryMs?retryMs*2:5000);
+            setTimeout(()=>{if(!flushTimer)flushTimer=setTimeout(flush,0)},retryMs);
+            onError(e);break;
+          }
+          const bad=new Set(part);pendingW=pendingW.filter(w=>!bad.has(w));onError(e);   /* 권한 문제 등: 버리고 시트 내용으로 되돌림 */
+        }finally{persist();writeEpoch++;sync()}
       }
     })();
     await inflight;inflight=null;
-    refresh(200);
-    if(queue.length&&!flushTimer)flushTimer=setTimeout(flush,0);
+    refresh(failed&&!retryMs?0:1500);
+    if(queue.length&&!flushTimer&&!retryMs)flushTimer=setTimeout(flush,0);
   }
+  try{const saved=JSON.parse(localStorage.getItem(OBK)||"[]");if(saved.length){pendingW=saved;queue=saved.slice();flushTimer=setTimeout(flush,300)}}catch(e){}
   function query(col,q){
     q=q||{col,where:[]};
     return{
@@ -1638,36 +1758,35 @@ function makeSheetDB(url,token){
       limit:n=>query(col,Object.assign({},q,{limit:n})),
       get:async()=>qsnap((await read([q]))[0]),
       onSnapshot:(next,err)=>listen(q,next,err),
-      add:async data=>{const id=rid();await write({op:"set",col,id,data:JSON.parse(JSON.stringify(data))});return{id}},
+      add:async data=>{const id=rid();await write({op:"set",col,id,data:clone(data)});return{id}},
       doc:id=>docRef(col,id||rid())
     };
   }
   function docRef(col,id){
     return{
       id,
-      set:data=>write({op:"set",col,id,data:JSON.parse(JSON.stringify(data))}),
-      update:data=>write({op:"update",col,id,data:JSON.parse(JSON.stringify(data))}),
+      set:data=>write({op:"set",col,id,data:clone(data)}),
+      update:data=>write({op:"update",col,id,data:clone(data)}),
       delete:()=>write({op:"delete",col,id}),
       get:async()=>dsnap(id,(await read([{col,id}]))[0]),
       onSnapshot:(next,err)=>listen({col,id},next,err)
     };
   }
-  let onError=()=>{};
-  const db={
+  return{
     collection:col=>query(col),
     doc:path=>{const [col,id]=path.split("/");return docRef(col,id)},
     ping:()=>call({op:"ping"}),
     refresh:()=>refreshNow(),
     onError:fn=>{onError=fn},
+    onSync:fn=>{onSync=fn;sync()},
     startPolling(ms){
       clearInterval(pollTimer);
-      pollTimer=setInterval(()=>{if(document.visibilityState==="visible")refresh(0)},ms);
+      pollTimer=setInterval(()=>{if(document.visibilityState==="visible"&&!pendingW.length)refresh(0)},ms);
       document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")refresh(0)});
     },
-    pending:()=>queue.length+(inflight?1:0),
+    pending:()=>pendingW.length,
     setToken:t=>{token=t}
   };
-  return db;
 }
 
 const CFG_URL="maeip-api-url",CFG_SESSION="maeip-session";
@@ -1702,6 +1821,7 @@ function saveSession(r){lsSet(CFG_SESSION,JSON.stringify({token:r.token,user:r.u
 
 function logout(msg){
   lsSet(CFG_SESSION,"");
+  try{Object.keys(localStorage).filter(k=>k.startsWith("maeip-cache:")).forEach(k=>localStorage.removeItem(k))}catch(e){}
   try{sessionStorage.setItem("maeip-login-msg",msg||"")}catch(e){}
   location.reload();
 }
@@ -1842,6 +1962,18 @@ $("bk-file").addEventListener("change",async ev=>{
   S.db.onError(e=>{
     if(e.code==="login_required"){logout(errText(e));return}
     if(!warned){warned=true;setStatus(errText(e),true);setTimeout(()=>warned=false,15000)}
+  });
+  const hm=d=>String(d.getHours()).padStart(2,"0")+":"+String(d.getMinutes()).padStart(2,"0");
+  S.db.onSync(st=>{
+    const el=$("sync");let t,c="";
+    if(st.pending&&st.error&&["network","bad_response"].includes(st.error.code)){t=`인터넷 연결 확인 중 · ${st.pending}건 보관 중 (자동으로 다시 보냄)`;c="err"}
+    else if(st.pending){t=`시트에 저장 중 ${st.pending.toLocaleString("ko-KR")}건`;c="busy"}
+    else if(st.reading&&!st.lastSync){t="시트에서 불러오는 중";c="busy"}
+    else if(st.reading){t="새로 고치는 중";c="busy"}
+    else if(st.error){t="시트 연결 오류";c="err"}
+    else if(st.lastSync){t=`시트와 맞춤 ${hm(st.lastSync)}`}
+    else t="";
+    el.textContent=t;el.className="sync "+c;
   });
   subscribeMonth(S.month);
   S.db.collection("uploads").orderBy("at","desc").limit(40).onSnapshot(snap=>{S.uploads=snap.docs.map(d=>Object.assign({id:d.id},d.data()));renderUploads()},()=>{});

@@ -242,7 +242,7 @@ function load_(name) {
       var v = fromCell_(row[c], tz);
       if (v !== undefined) d[h] = v;
     }
-    docs.push({ id: id, data: d });
+    docs.push({ id: id, data: d, row: r + 1 });
   }
   return { sheet: sh, headers: headers, docs: docs };
 }
@@ -312,13 +312,13 @@ function applyBatch_(writes, who) {
     var tbl = tables[col];
     var index = {};
     tbl.docs.forEach(function (d, i) { index[d.id] = i; });
-    var docs = tbl.docs;
+    var docs = tbl.docs, hasDelete = false;
     byCol[col].forEach(function (w) {
       var id = String(w.id || '');
       if (!id) return;
       var i = index[id];
       if (w.op === 'delete') {
-        if (i !== undefined) docs[i] = null;
+        if (i !== undefined) { docs[i] = null; hasDelete = true; }
         delete index[id];
         return;
       }
@@ -328,14 +328,15 @@ function applyBatch_(writes, who) {
       if (w.op === 'update' && i !== undefined && docs[i]) {
         var merged = docs[i].data;
         Object.keys(data).forEach(function (k) { if (data[k] === null) delete merged[k]; else merged[k] = data[k]; });
+        docs[i].dirty = true;
       } else if (i !== undefined && docs[i]) {
-        docs[i].data = clean_(data);
+        docs[i].data = clean_(data); docs[i].dirty = true;
       } else {
         index[id] = docs.length;
-        docs.push({ id: id, data: clean_(data) });
+        docs.push({ id: id, data: clean_(data), dirty: true });
       }
     });
-    save_(tbl, docs.filter(Boolean));
+    save_(tbl, docs.filter(Boolean), hasDelete);
   });
 }
 
@@ -345,12 +346,25 @@ function clean_(o) {
   return r;
 }
 
-function save_(tbl, docs) {
+/* 바뀐 줄만 씁니다: 새 줄은 맨 아래에 한 번에 붙이고, 고친 줄은 그 줄만. 지운 줄이 있거나 고친 줄이 많으면 시트를 한 번에 다시 씁니다. */
+function save_(tbl, docs, hasDelete) {
   var sh = tbl.sheet, headers = tbl.headers.slice();
   if (headers[0] !== 'id') headers[0] = 'id';
+  var headerCount = headers.length;
   docs.forEach(function (d) {
+    if (!d.dirty) return;
     Object.keys(d.data).forEach(function (k) { if (headers.indexOf(k) < 0) headers.push(k); });
   });
+  var toRow = function (d) { return headers.map(function (h, c) { return c === 0 ? toCell_(d.id) : toCell_(d.data[h]); }); };
+  var changed = docs.filter(function (d) { return d.dirty && d.row; });
+  var added = docs.filter(function (d) { return d.dirty && !d.row; });
+  if (!hasDelete && changed.length <= 40) {
+    if (headers.length > headerCount) sh.getRange(1, 1, 1, headers.length).setValues([headers]);
+    changed.forEach(function (d) { sh.getRange(d.row, 1, 1, headers.length).setValues([toRow(d)]); });
+    if (added.length) sh.getRange(Math.max(sh.getLastRow(), 1) + 1, 1, added.length, headers.length).setValues(added.map(toRow));
+    return;
+  }
+  docs.forEach(function (d) { Object.keys(d.data).forEach(function (k) { if (headers.indexOf(k) < 0) headers.push(k); }); });
   var rows = [headers];
   docs.forEach(function (d) {
     var row = headers.map(function (h, c) { return c === 0 ? toCell_(d.id) : toCell_(d.data[h]); });
