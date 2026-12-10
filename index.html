@@ -174,6 +174,14 @@ tr:last-child td{border-bottom:0}
 .wk{background:var(--wkc);border-radius:8px;padding:8px 10px 10px;min-width:0}
 .wk-h{display:flex;justify-content:space-between;align-items:baseline;font:600 12px var(--f-head);color:var(--ink);margin-bottom:6px}
 .wk-h small{font:500 11px var(--f-body);color:var(--muted)}
+.meals-sum{display:flex;flex-wrap:wrap;gap:8px;margin:2px 0 10px}
+.meals-sum .ms{display:flex;align-items:baseline;gap:6px;background:var(--soft);border:1px solid var(--line);border-radius:8px;padding:7px 12px}
+.meals-sum .ms span{font-size:12px;color:var(--muted)}
+.meals-sum .ms b{font:700 15px var(--f-head);color:var(--ink);font-variant-numeric:tabular-nums}
+.meals-sum .ms small{font-size:11px;color:var(--muted)}
+.meals-sum .ms:first-child{background:var(--accent-soft);border-color:transparent}
+.meals-sum .ms:first-child b{color:var(--accent)}
+.meals-sum .empty{color:var(--muted);font-size:12px}
 .wk-days{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px}
 .wk-days label{font-size:11px;color:var(--muted);display:flex;flex-direction:column;gap:2px;min-width:0}
 .wk-days input{padding:5px 6px;width:100%;min-width:0;background:var(--paper)}
@@ -391,6 +399,7 @@ tr:last-child td{border-bottom:0}
         <label class="f">월<input type="month" id="m-month"></label>
         <div style="display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--muted);font-weight:500">식당<div class="seg" id="m-site"></div></div>
       </div>
+      <div class="meals-sum" id="meals-sum" aria-live="polite"></div>
       <div class="meals-grid num" id="meals-grid"></div>
       <div class="actions" style="margin-top:10px"><button class="btn primary" id="m-save" type="button">식수 저장</button><button class="btn" id="m-prev" type="button">이전 달 불러오기</button><button class="btn ghost" id="m-clear" type="button">비우기</button><span class="hint" id="m-msg"></span></div>
     </div>
@@ -1066,10 +1075,27 @@ function renderMeals(){
   weekSums();
 }
 function weekSums(){
+  const avg=(t,c)=>c?Math.round(t/c).toLocaleString("ko-KR"):"—";
+  let T=0,C=0,wdT=0,wdC=0,weT=0,weC=0;
   $("meals-grid").querySelectorAll(".wk").forEach(w=>{
-    let t=0,c=0;w.querySelectorAll("input[data-date]").forEach(el=>{const v=parseAmt(el.value);if(el.value.trim()!==""){t+=v;c++}});
-    w.querySelector("[data-wksum]").textContent=c?`합계 ${t.toLocaleString("ko-KR")}명 · ${c}일`:"";
+    let t=0,c=0;
+    w.querySelectorAll("input[data-date]").forEach(el=>{
+      if(el.value.trim()==="")return;
+      const v=parseAmt(el.value),dow=new Date(el.dataset.date+"T00:00:00").getDay();
+      t+=v;c++;
+      if(dow===0||dow===6){weT+=v;weC++}else{wdT+=v;wdC++}
+    });
+    T+=t;C+=c;
+    w.querySelector("[data-wksum]").textContent=c?`합계 ${t.toLocaleString("ko-KR")}명 · ${c}일 · 평균 ${avg(t,c)}명`:"";
   });
+  const m=($("m-month").value||S.month).slice(5);
+  $("meals-sum").innerHTML=C?[
+    [`${+m}월 합계`,`${T.toLocaleString("ko-KR")}명`],
+    ["입력한 날",`${C}일`],
+    ["일평균",`${avg(T,C)}명`],
+    ["평일 평균",`${avg(wdT,wdC)}명`,wdC?`${wdC}일`:""],
+    ["주말 평균",`${avg(weT,weC)}명`,weC?`${weC}일`:""]
+  ].map(([k,v,n])=>`<div class="ms"><span>${k}</span><b>${v}</b>${n?`<small>${n}</small>`:""}</div>`).join(""):`<div class="ms empty">아직 입력한 식수가 없습니다</div>`;
 }
 $("meals-grid").addEventListener("input",weekSums);
 /* 이전 달 식수: 같은 요일의 같은 순번(첫째 월요일→첫째 월요일)으로 옮겨 채움 */
